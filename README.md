@@ -1,6 +1,6 @@
 # GECW Bus Times
 
-A lightweight, offline-capable bus timetable web app for **Government Engineering College, Wayanad (GECW)**, covering **Kannur road** and **Manathavady road** departures along with crowdsourced bus/time suggestions and moderation tools.
+A bus timetable web app for **Government Engineering College, Wayanad (GECW)**, covering **Kannur road** and **Manathavady road** departures along with crowdsourced bus/time suggestions and moderation tools.
 
 - **Live Timetable:** [https://gecwtimes.netlify.app](https://gecwtimes.netlify.app)
 - **QR Code:** [gecwtimes-qr.png](./gecwtimes-qr.png)
@@ -8,15 +8,17 @@ A lightweight, offline-capable bus timetable web app for **Government Engineerin
 
 [![Open Live App](https://img.shields.io/badge/Open%20Live%20App-gecwtimes.netlify.app-0ea5e9?style=for-the-badge)](https://gecwtimes.netlify.app)
 
+<img src="docs/screenshots/preview.png" alt="GECW Bus Times Preview" width="280" />
+
 ---
 
 ## Use / Install as App (PWA)
 
-No APK or app store needed — it works offline right from your home screen:
+No APK or app store needed. It works offline right from your home screen:
 
 1. Open **[https://gecwtimes.netlify.app](https://gecwtimes.netlify.app)** on your phone (or scan [gecwtimes-qr.png](./gecwtimes-qr.png)).
-2. **Android (Chrome/Edge):** Tap the `⋮` menu → **Add to Home screen** / **Install app**.
-3. **iPhone (Safari):** Tap the **Share** button → **Add to Home Screen**.
+2. **Android (Chrome/Edge):** Tap the `⋮` menu -> **Add to Home screen** / **Install app**.
+3. **iPhone (Safari):** Tap the **Share** button -> **Add to Home Screen**.
 
 ---
 
