@@ -6,6 +6,18 @@ A lightweight, offline-capable bus timetable web app for **Government Engineerin
 - **QR Code:** [gecwtimes-qr.png](./gecwtimes-qr.png)
 - **Contact:** `grootwithwifi@gmail.com`
 
+[![Open Live App](https://img.shields.io/badge/Open%20Live%20App-gecwtimes.netlify.app-0ea5e9?style=for-the-badge)](https://gecwtimes.netlify.app)
+
+---
+
+## Use / Install as App (PWA)
+
+No APK or app store needed — it works offline right from your home screen:
+
+1. Open **[https://gecwtimes.netlify.app](https://gecwtimes.netlify.app)** on your phone (or scan [gecwtimes-qr.png](./gecwtimes-qr.png)).
+2. **Android (Chrome/Edge):** Tap the `⋮` menu → **Add to Home screen** / **Install app**.
+3. **iPhone (Safari):** Tap the **Share** button → **Add to Home Screen**.
+
 ---
 
 ## Architecture
