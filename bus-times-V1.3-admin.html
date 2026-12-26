@@ -83,18 +83,20 @@ h2{font-size:17px;margin:22px 0 8px}
 const SUPABASE_URL = 'https://pvdmcxpxntxzowgrplge.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_Atu8qHYrmT06pLSYK4NsMA_kp3XDHwf';
 const sb = (typeof supabase !== 'undefined' && SUPABASE_URL.startsWith('http')) ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-let db = { buses: [], times: [], reports: [] }, admin = false;
+let db = { buses: [], times: [], reports: [], contribs: [] }, admin = false;
 const chk = r => { if (r.error) throw new Error(r.error.code === '23505' ? 'That already exists (same bus, or same time for that bus).' : r.error.message); return r; };
 async function load() {
-  const [b, t, rp] = await Promise.all([
+  const [b, t, rp, ct] = await Promise.all([
     sb.from('buses').select('*').order('name'),
     sb.from('times').select('*'),
-    sb.from('reports').select('*').order('created_at')
+    sb.from('reports').select('*').order('created_at'),
+    sb.from('contributions').select('bus_id,time_id,report_id,contributor')
   ]);
-  chk(b); chk(t); chk(rp);
+  chk(b); chk(t); chk(rp); chk(ct);
   db.buses = b.data;
   db.times = t.data.map(x => ({ id: x.id, busId: x.bus_id, time: x.time, status: x.status }));
   db.reports = rp.data;
+  db.contribs = ct.data;
 }
 const api = {
   async login(email, pw) {
@@ -103,7 +105,7 @@ const api = {
     if (data !== true) { await sb.auth.signOut(); throw new Error('This account is not an admin.'); }
     admin = true;
   },
-  async logout() { await sb.auth.signOut(); admin = false; db = { buses: [], times: [], reports: [] }; editingId = null; },
+  async logout() { await sb.auth.signOut(); admin = false; db = { buses: [], times: [], reports: [], contribs: [] }; editingId = null; },
   async approve(kind, id) {
     chk(await sb.from(kind).update({ status: 'approved' }).eq('id', id));
     if (kind === 'buses') chk(await sb.from('times').update({ status: 'approved' }).eq('bus_id', id));
@@ -247,11 +249,15 @@ function adminV() {
   const bn = id => esc((busOf(id) || {}).name || 'Removed bus');
   const acts = (k, id) => `<div class="acts"><button class="pri" data-act="approve" data-k="${k}" data-id="${id}">Approve</button><button class="bad" data-act="remove" data-k="${k}" data-id="${id}">Reject</button></div>`;
   const list = (arr, fn) => arr.length ? `<div class="card">${arr.map(fn).join('')}</div>` : '<p class="mut">Nothing waiting.</p>';
+  const byBus = id => [...new Set(db.contribs.filter(c => c.bus_id === id || timesOf(id).some(t => t.id === c.time_id)).map(c => c.contributor))].join(', ');
+  const byTime = id => (db.contribs.find(c => c.time_id === id) || {}).contributor || '';
+  const byReport = id => (db.contribs.find(c => c.report_id === id) || {}).contributor || '';
   const renderReport = r => {
     const b = busOf(r.bus_id);
     const meta = b ? `${esc(b.dir)}, ${esc(b.route)}` : '';
     const desc = r.kind === 'stopped' ? `${fmt(mins(r.old_time))} &mdash; no longer runs` : `${fmt(mins(r.old_time))} &rarr; ${fmt(mins(r.new_time))}`;
-    return `<div class="item"><div><b>${bn(r.bus_id)}</b> (${desc})<br><span class="mut">${meta}${r.note ? '<br>Note: ' + esc(r.note) : ''}</span></div>
+    const who = byReport(r.id);
+    return `<div class="item"><div><b>${bn(r.bus_id)}</b> (${desc})<br><span class="mut">${meta}${r.note ? '<br>Note: ' + esc(r.note) : ''}${who ? '<br>From: ' + esc(who) : ''}</span></div>
       <div class="acts"><button class="pri" data-act="applyreport" data-id="${r.id}">Apply</button><button class="bad" data-act="dismissreport" data-id="${r.id}">Dismiss</button></div></div>`;
   };
   const renderLive = b => {
@@ -273,9 +279,9 @@ function adminV() {
   };
   return `
     <h2>Suggested buses (${pb.length})</h2>
-    ${list(pb, b => `<div class="item"><div><b>${esc(b.name)}</b><br><span class="mut">${esc(b.dir)}, ${esc(b.route)}<br>${timesOf(b.id).map(x => fmt(mins(x.time))).join(', ')}</span></div>${acts('buses', b.id)}</div>`)}
+    ${list(pb, b => { const who = byBus(b.id); return `<div class="item"><div><b>${esc(b.name)}</b><br><span class="mut">${esc(b.dir)}, ${esc(b.route)}<br>${timesOf(b.id).map(x => fmt(mins(x.time))).join(', ')}${who ? '<br>From: ' + esc(who) : ''}</span></div>${acts('buses', b.id)}</div>`; })}
     <h2>Suggested times (${pt.length})</h2>
-    ${list(pt, x => `<div class="item"><div><b>${bn(x.busId)}</b> at ${fmt(mins(x.time))}<br><span class="mut">waiting for approval</span></div>${acts('times', x.id)}</div>`)}
+    ${list(pt, x => { const who = byTime(x.id); return `<div class="item"><div><b>${bn(x.busId)}</b> at ${fmt(mins(x.time))}<br><span class="mut">${who ? 'From: ' + esc(who) : 'waiting for approval'}</span></div>${acts('times', x.id)}</div>`; })}
     <h2>Time reports (${db.reports.length})</h2>
     ${list(db.reports, renderReport)}
     <h2>Add a bus</h2>

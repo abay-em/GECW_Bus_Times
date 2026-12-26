@@ -93,6 +93,7 @@ details .item a{color:var(--acc);font-weight:700}
 .chips button.chip{margin:0;font-weight:400;padding:2px 9px;cursor:pointer}
 h2{font-size:17px;margin:22px 0 8px}
 .lbl{font-weight:700;display:block}
+.note{display:block;margin-top:4px;font-size:13px;font-weight:400;color:var(--mut)}
 .foot{max-width:640px;margin:4px auto 24px;padding:0 16px;font-size:14px;color:var(--mut);text-align:center}
 .foot a{color:var(--acc);font-weight:700}
 [hidden]{display:none!important}
@@ -154,7 +155,9 @@ const DIRS = ['Kannur road', 'Manathavady road'];
 const KSRTC_TYPES = ['ORDINARY', 'FAST PASSENGER', 'SUPER FAST', 'SUPERFAST PREMIUM', 'OTHERS'];
 let flash = '', tab = 'bus', timeMode = 'add', roadFilter = 'All', query = '', lastNext = '', lastTouch = 0, lastView = '', restore = null;
 const timesOf = (id, st) => db.times.filter(x => x.busId === id && (!st || x.status === st)).sort((a, b) => mins(a.time) - mins(b.time));
-const timeInputs = () => `<div style="margin-bottom:12px"><div class="lbl">Times it passes the college</div><p class="tip"><b>Reminder:</b> Enter the time 2–3 minutes late on purpose (e.g. if noticed at 11:45, give 11:47) — this helps people catch the bus due to a sense of urgency.</p><div id="tl"><input type="time" name="t" required aria-label="Time"></div><button type="button" data-more>Add another time</button></div>`;
+const TIME_TIP = `<p class="tip"><b>Tip:</b> Enter the time 2–3 minutes later than when you saw it (e.g. 11:45 &rarr; 11:47) as a small timing buffer.</p>`;
+const byInput = () => `<label style="margin-bottom:12px">Your name<input name="by" required maxlength="50" autocomplete="name" placeholder="Enter your name"><span class="note">Your name won't be public — only visible to the admin.</span></label>`;
+const timeInputs = () => `<div style="margin-bottom:12px"><div class="lbl">Times it passes the college</div>${TIME_TIP}<div id="tl"><input type="time" name="t" required aria-label="Time"></div><button type="button" data-more>Add another time</button></div>`;
 const busNameInputs = () => `<div class="lbl">Bus type</div><input type="hidden" name="op" value="KSRTC"><div class="seg" style="margin:4px 0 12px" role="group" aria-label="Bus type"><button type="button" data-op="KSRTC" class="on">KSRTC</button><button type="button" data-op="Private">Private</button></div><div data-ksrtc><label>KSRTC category<select name="ksrtcType">${KSRTC_TYPES.map(t => `<option>${t}</option>`).join('')}</select></label><label data-other hidden>Bus name / type (for Others)<input name="otherName" maxlength="34" placeholder="e.g. SWIFT, MINNAL (leave blank for KSRTC)" disabled></label></div><div data-priv hidden><label>Private bus name<input name="privName" maxlength="40" disabled></label></div>`;
 const busName = f => {
   if (f.get('op') === 'Private') return (f.get('privName') || '').trim();
@@ -223,13 +226,15 @@ function addV() {
         <label>Listed bus &amp; time<select name="timeId">${slots.map(s => `<option value="${s.t.id}">${fmt(mins(s.t.time))} — ${esc(s.b.name)} (${esc(s.b.dir)}, ${esc(s.b.route)})</option>`).join('')}</select></label>
         <div class="lbl">What changed?</div><input type="hidden" name="kind" value="changed">
         <div class="seg" style="margin:4px 0 12px" role="group" aria-label="Report type"><button type="button" data-rkind="changed" class="on">Time changed</button><button type="button" data-rkind="stopped">No longer runs</button></div>
-        <label data-newtime>Correct time<input type="time" name="newTime" required></label>
+        <div data-newtime><label style="margin-bottom:6px">Correct time<input type="time" name="newTime" required></label>${TIME_TIP}</div>
         <label>Note (optional)<input name="note" maxlength="120" placeholder="e.g. Comes 10 min early"></label>
+        ${byInput()}
         <button class="pri">Send report</button></form>`;
     }
     return tabs + modeSeg + `<form id="ft" class="card">
       <label>Bus<select name="bus">${bs.map(b => `<option value="${b.id}">${esc(b.name)} (${esc(b.dir)}, ${esc(b.route)})</option>`).join('')}</select></label>
       ${timeInputs()}
+      ${byInput()}
       <button class="pri">Send times</button></form>`;
   }
   return tabs + `<form id="fb" class="card">
@@ -237,6 +242,7 @@ function addV() {
     <label>Route or destination<input name="route" required maxlength="60"></label>
     <label>Road<select name="dir">${DIRS.map(d => `<option>${d}</option>`).join('')}</select></label>
     ${timeInputs()}
+    ${byInput()}
     <button class="pri">Send bus</button></form>`;
 }
 
@@ -313,17 +319,18 @@ function bind() {
     render();
   });
   const OK = 'Sent for approval. It shows up once the admin approves it.';
-  send('#ft', async f => (await rpc('submit_times', { p_bus: f.get('bus'), p_times: times(f) })) ? OK : 'Those times are already listed or waiting for approval.');
+  const reqBy = f => { const by = (f.get('by') || '').trim(); if (!by) throw new Error('Enter your name.'); return by; };
+  send('#ft', async f => (await rpc('submit_times', { p_bus: f.get('bus'), p_times: times(f), p_by: reqBy(f) })) ? OK : 'Those times are already listed or waiting for approval.');
   send('#fb', async f => {
-    const name = busName(f), route = f.get('route').trim();
+    const by = reqBy(f), name = busName(f), route = f.get('route').trim();
     if (!name) throw new Error('Enter a bus name.');
     if (!route) throw new Error('Enter a route or destination.');
-    await rpc('submit_bus', { p_name: name, p_route: route, p_dir: f.get('dir'), p_times: times(f) });
+    await rpc('submit_bus', { p_name: name, p_route: route, p_dir: f.get('dir'), p_times: times(f), p_by: by });
     return OK;
   });
   send('#fr', async f => {
-    const kind = f.get('kind');
-    await rpc('submit_report', { p_time_id: f.get('timeId'), p_kind: kind, p_new_time: kind === 'changed' ? f.get('newTime') : null, p_note: f.get('note') || null });
+    const by = reqBy(f), kind = f.get('kind');
+    await rpc('submit_report', { p_time_id: f.get('timeId'), p_kind: kind, p_new_time: kind === 'changed' ? f.get('newTime') : null, p_note: f.get('note') || null, p_by: by });
     return 'Report sent for review. Thank you!';
   });
 }
