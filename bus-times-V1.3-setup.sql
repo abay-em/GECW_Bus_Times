@@ -41,7 +41,11 @@ create table public.contributions (
   bus_id uuid references public.buses (id) on delete cascade,
   time_id uuid references public.times (id) on delete cascade,
   report_id uuid references public.reports (id) on delete cascade,
-  contributor text not null check (char_length(contributor) between 1 and 50),
+  contributor text not null check (
+    char_length(contributor) between 4 and 50
+    and contributor ~ '^[A-Za-z]+(?: [A-Za-z]+)*$'
+    and char_length(replace(contributor, ' ', '')) >= 4
+  ),
   created_at timestamptz not null default now(),
   check (num_nonnulls(bus_id, time_id, report_id) = 1)
 );
@@ -96,14 +100,24 @@ begin
   insert into submissions (ip) values (p_ip);
 end $$;
 
+create function public.clean_contributor(p_by text) returns text
+language plpgsql immutable set search_path = public as $$
+declare v text;
+begin
+  v := regexp_replace(btrim(coalesce(p_by, '')), '\s+', ' ', 'g');
+  if char_length(v) = 0 then raise exception 'Enter your name.'; end if;
+  if v ~ '[^A-Za-z ]' then raise exception 'Name can only contain letters and spaces (no numbers or special characters).'; end if;
+  if char_length(replace(v, ' ', '')) < 4 then raise exception 'Name must be at least 4 letters.'; end if;
+  if char_length(v) > 50 then raise exception 'Name is too long (max 50 characters).'; end if;
+  return v;
+end $$;
+
 -- Public submissions always arrive as pending.
 create function public.submit_times(p_bus uuid, p_times text[], p_by text) returns int
 language plpgsql security definer set search_path = public as $$
 declare t text; n int := 0; v_tid uuid;
 begin
-  p_by := btrim(coalesce(p_by, ''));
-  if char_length(p_by) = 0 then raise exception 'Enter your name.'; end if;
-  if char_length(p_by) > 50 then raise exception 'Name is too long (max 50 characters).'; end if;
+  p_by := clean_contributor(p_by);
   if coalesce(array_length(p_times, 1), 0) not between 1 and 10 then raise exception 'Send 1 to 10 times.'; end if;
   if not exists (select 1 from buses where id = p_bus and status = 'approved') then raise exception 'Unknown bus.'; end if;
   perform rate_limit(client_ip());
@@ -124,9 +138,7 @@ language plpgsql security definer set search_path = public as $$
 declare v_id uuid; v_tid uuid; v_new_bus boolean := false; t text; n int := 0;
 begin
   p_name := btrim(coalesce(p_name, '')); p_route := btrim(coalesce(p_route, ''));
-  p_by := btrim(coalesce(p_by, ''));
-  if char_length(p_by) = 0 then raise exception 'Enter your name.'; end if;
-  if char_length(p_by) > 50 then raise exception 'Name is too long (max 50 characters).'; end if;
+  p_by := clean_contributor(p_by);
   if char_length(p_name) not between 1 and 40 or char_length(p_route) not between 1 and 60 then raise exception 'Name or route is missing or too long.'; end if;
   if p_dir not in ('Kannur road', 'Manathavady road') then raise exception 'Pick a road.'; end if;
   if coalesce(array_length(p_times, 1), 0) not between 1 and 10 then raise exception 'Send 1 to 10 times.'; end if;
@@ -168,9 +180,7 @@ create or replace function public.submit_report(p_time_id uuid, p_kind text, p_n
 language plpgsql security definer set search_path = public as $$
 declare v_bus_id uuid; v_old_time text; v_report_id uuid;
 begin
-  p_by := btrim(coalesce(p_by, ''));
-  if char_length(p_by) = 0 then raise exception 'Enter your name.'; end if;
-  if char_length(p_by) > 50 then raise exception 'Name is too long (max 50 characters).'; end if;
+  p_by := clean_contributor(p_by);
   if p_kind not in ('changed', 'stopped') then raise exception 'Pick a report type.'; end if;
   p_note := nullif(btrim(coalesce(p_note, '')), '');
   if p_note is not null and char_length(p_note) > 120 then raise exception 'Note is too long.'; end if;
@@ -198,7 +208,7 @@ begin
   insert into public.contributions (report_id, contributor) values (v_report_id, p_by);
 end $$;
 
-revoke execute on function public.rate_limit(text), public.client_ip() from public, anon, authenticated;
+revoke execute on function public.rate_limit(text), public.client_ip(), public.clean_contributor(text) from public, anon, authenticated;
 revoke all on function public.submit_times(uuid, text[], text), public.submit_bus(text, text, text, text[], text), public.submit_report(uuid, text, text, text, text) from public;
 grant execute on function public.submit_times(uuid, text[], text), public.submit_bus(text, text, text, text[], text), public.submit_report(uuid, text, text, text, text), public.is_admin() to anon, authenticated;
 

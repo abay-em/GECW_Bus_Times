@@ -75,7 +75,7 @@ The project uses two separate static single-file frontends backed by **Supabase*
 - **Light / Dark Theme:** Toggle (`☀ Light` / `☾ Dark`) persists preference in `localStorage` and falls back to system color scheme.
 - **Offline / PWA Support:** Caches the latest timetable in `localStorage` (`gecw_cache_v1`) and via `sw.js` so previously loaded schedules stay readable offline.
 - **Community Contributions (`#/add`):**
-  - All contribution forms include a timing buffer tip (`2–3 minutes later` than spotted) and require the contributor's name (stored privately for admin review and never shown publicly).
+  - All contribution forms include a timing buffer tip (`2–3 minutes later` than spotted) and require the contributor's name (at least 4 letters, letters and spaces only; stored privately for admin review and never shown publicly).
   - **Suggest a bus (`#/add`):** Supports `KSRTC` categories (`ORDINARY`, `FAST PASSENGER`, `SUPER FAST`, `SUPERFAST PREMIUM`, `OTHERS`) or custom `Private` bus names. If a bus with the same `(name, route, road)` already exists, `submit_bus` attaches the new time(s) to that bus as `pending` rather than rejecting duplicates.
   - **Add a time (`#/add/time`):** Submit additional passing times for an already-listed bus (`submit_times`).
   - **Report wrong / stopped (`#/add/report`):** Report a listed bus time as **Time changed** or **No longer runs** with an optional note (`submit_report`).
@@ -93,7 +93,7 @@ The project uses two separate static single-file frontends backed by **Supabase*
 - `public.buses`: `id`, `name` (1–40 chars), `route` (1–60 chars), `dir` (`Kannur road` or `Manathavady road`), `status` (`pending` or `approved`), with a case-insensitive unique index on `(lower(name), lower(route), dir)`.
 - `public.times`: `id`, `bus_id` (cascade delete), `time` (`HH:MM` 24-hour format), `status` (`pending` or `approved`), unique on `(bus_id, time)`.
 - `public.reports`: `id`, `bus_id`, `time_id` (cascade delete), `old_time`, `kind` (`changed` or `stopped`), `new_time`, `note`.
-- `public.contributions`: `id`, optional `bus_id` / `time_id` / `report_id` (cascade delete, exactly one set per row), `contributor` (1–50 chars). Keeps contributor names isolated from public tables.
+- `public.contributions`: `id`, optional `bus_id` / `time_id` / `report_id` (cascade delete, exactly one set per row), `contributor` (4–50 chars, letters and spaces only, at least 4 letters). Keeps contributor names isolated from public tables.
 - `public.submissions`: Stores request IP and timestamp for rate limiting (entries older than 1 day are pruned automatically).
 - `public.admins`: Stores Supabase `auth.users` IDs granted admin permissions.
 

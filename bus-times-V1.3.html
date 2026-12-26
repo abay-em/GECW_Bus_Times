@@ -156,7 +156,7 @@ const KSRTC_TYPES = ['ORDINARY', 'FAST PASSENGER', 'SUPER FAST', 'SUPERFAST PREM
 let flash = '', tab = 'bus', timeMode = 'add', roadFilter = 'All', query = '', lastNext = '', lastTouch = 0, lastView = '', restore = null;
 const timesOf = (id, st) => db.times.filter(x => x.busId === id && (!st || x.status === st)).sort((a, b) => mins(a.time) - mins(b.time));
 const TIME_TIP = `<p class="tip"><b>Tip:</b> Enter the time 2–3 minutes later than when you saw it (e.g. 11:45 &rarr; 11:47) as a small timing buffer.</p>`;
-const byInput = () => `<label style="margin-bottom:12px">Your name<input name="by" required maxlength="50" autocomplete="name" placeholder="Enter your name"><span class="note">Your name won't be public — only visible to the admin.</span></label>`;
+const byInput = () => `<label style="margin-bottom:12px">Your name<input name="by" required minlength="4" maxlength="50" autocomplete="name" placeholder="Enter your name"><span class="note">At least 4 letters (letters and spaces only). Won't be public — only visible to the admin.</span></label>`;
 const timeInputs = () => `<div style="margin-bottom:12px"><div class="lbl">Times it passes the college</div>${TIME_TIP}<div id="tl"><input type="time" name="t" required aria-label="Time"></div><button type="button" data-more>Add another time</button></div>`;
 const busNameInputs = () => `<div class="lbl">Bus type</div><input type="hidden" name="op" value="KSRTC"><div class="seg" style="margin:4px 0 12px" role="group" aria-label="Bus type"><button type="button" data-op="KSRTC" class="on">KSRTC</button><button type="button" data-op="Private">Private</button></div><div data-ksrtc><label>KSRTC category<select name="ksrtcType">${KSRTC_TYPES.map(t => `<option>${t}</option>`).join('')}</select></label><label data-other hidden>Bus name / type (for Others)<input name="otherName" maxlength="34" placeholder="e.g. SWIFT, MINNAL (leave blank for KSRTC)" disabled></label></div><div data-priv hidden><label>Private bus name<input name="privName" maxlength="40" disabled></label></div>`;
 const busName = f => {
@@ -319,7 +319,13 @@ function bind() {
     render();
   });
   const OK = 'Sent for approval. It shows up once the admin approves it.';
-  const reqBy = f => { const by = (f.get('by') || '').trim(); if (!by) throw new Error('Enter your name.'); return by; };
+  const reqBy = f => {
+    const by = (f.get('by') || '').trim().replace(/\s+/g, ' ');
+    if (!by) throw new Error('Enter your name.');
+    if (/[^A-Za-z ]/.test(by)) throw new Error('Name can only contain letters and spaces (no numbers or special characters).');
+    if (by.replace(/ /g, '').length < 4) throw new Error('Name must be at least 4 letters.');
+    return by;
+  };
   send('#ft', async f => (await rpc('submit_times', { p_bus: f.get('bus'), p_times: times(f), p_by: reqBy(f) })) ? OK : 'Those times are already listed or waiting for approval.');
   send('#fb', async f => {
     const by = reqBy(f), name = busName(f), route = f.get('route').trim();
