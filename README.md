@@ -82,7 +82,7 @@ The project uses two separate static single-file frontends backed by **Supabase*
 
 ### Admin Dashboard (`bus-times-V1.3-admin.html`)
 - **Moderation Queues:** Review pending bus suggestions and pending times (**Approve** / **Reject**), and review visitor time reports (**Apply** / **Dismiss**), with private contributor attribution (`From: <name>`) displayed during review.
-- **Direct Publishing & Inline Editing:** Add approved buses/times immediately, update bus details or edit/remove individual times inline under **Live buses**, or delete entire buses.
+- **Direct Publishing & Time-Sorted Management:** Add approved buses/times immediately; **Live buses** displays each departure time as an independent, chronologically ordered row with per-entry **Edit** and **Remove** controls.
 - **Backup & Restore:** Export a full `bus-times-backup-YYYY-MM-DD.json` snapshot or restore buses and times from a backup file.
 
 ---

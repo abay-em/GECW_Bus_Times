@@ -45,11 +45,13 @@ a.btn{display:inline-block;margin-top:10px;padding:9px 14px;border-radius:8px;ba
 .item:first-of-type{border-top:0}.item div{min-width:0}.item .acts{display:flex;gap:6px;flex:none}.item button{margin:0}
 .flash{background:var(--card);border:1px solid var(--acc);border-radius:8px;padding:10px 14px;margin-bottom:14px}
 .slots{list-style:none;margin:0 0 14px;padding:0}
-.slot{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line);border-left:4px solid transparent}
+.slot{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:10px 14px;border-top:1px solid var(--line);border-left:4px solid transparent}
 .slot:first-child{border-top:0}
 .slot .when{font:400 18px/1.2 "DotGothic16",monospace;background:var(--board);color:var(--led);padding:6px 8px;border-radius:6px;min-width:82px;text-align:center;flex:none}
-.slot .what{flex:1;min-width:0;display:flex;flex-direction:column}
+.slot .what{flex:1;min-width:150px;display:flex;flex-direction:column}
 .slot .what span{font-size:14px}
+.slot .acts{display:flex;gap:6px;flex:none;margin-left:auto}
+.slot .acts button{margin:0}
 .slot a{color:var(--acc);font-weight:700;flex:none}
 .slot.past{opacity:.45}
 .slot.next{border-left-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--card))}
@@ -128,32 +130,69 @@ const api = {
     return 'Updated bus time.';
   },
   async dismissReport(id) { chk(await sb.from('reports').delete().eq('id', id)); return 'Report dismissed.'; },
-  async updateBus(id, b, desiredEntries) {
-    chk(await sb.from('buses').update(b).eq('id', id));
-    const curApproved = db.times.filter(x => x.busId === id && x.status === 'approved');
-    const keptUnchanged = new Set();
-    const desiredTimes = [];
-    const seen = new Set();
-    for (const e of desiredEntries) {
-      if (!e.time || seen.has(e.time)) continue;
-      seen.add(e.time);
-      desiredTimes.push(e.time);
-      const match = curApproved.find(x => x.id === e.tid && x.time === e.time);
-      if (match) keptUnchanged.add(match.id);
+  async updateSlot(tid, busId, next) {
+    const curBus = db.buses.find(x => x.id === busId);
+    if (!curBus) throw new Error('Bus not found.');
+    const sameKey = curBus.dir === next.dir
+      && curBus.name.toLowerCase() === next.name.toLowerCase()
+      && curBus.route.toLowerCase() === next.route.toLowerCase();
+    const resolveTargetTime = async targetBusId => {
+      const hit = db.times.find(x => x.busId === targetBusId && x.id !== tid && x.time === next.time);
+      if (hit) {
+        if (hit.status === 'approved') throw new Error('That bus already has a listing at that time.');
+        chk(await sb.from('times').delete().eq('id', hit.id));
+      }
+    };
+    if (!tid) {
+      if (!sameKey) {
+        const target = db.buses.find(x => x.id !== busId && x.dir === next.dir && x.name.toLowerCase() === next.name.toLowerCase() && x.route.toLowerCase() === next.route.toLowerCase());
+        if (target) {
+          await resolveTargetTime(target.id);
+          if (target.status !== 'approved') chk(await sb.from('buses').update({ status: 'approved' }).eq('id', target.id));
+          chk(await sb.from('times').insert({ bus_id: target.id, time: next.time, status: 'approved' }));
+          if (!db.times.some(x => x.busId === busId)) chk(await sb.from('buses').delete().eq('id', busId));
+          return;
+        }
+        chk(await sb.from('buses').update({ name: next.name, route: next.route, dir: next.dir }).eq('id', busId));
+      } else if (curBus.name !== next.name || curBus.route !== next.route) {
+        chk(await sb.from('buses').update({ name: next.name, route: next.route }).eq('id', busId));
+      }
+      await resolveTargetTime(busId);
+      chk(await sb.from('times').insert({ bus_id: busId, time: next.time, status: 'approved' }));
+      return;
     }
-    const toDelete = curApproved.filter(x => !keptUnchanged.has(x.id)).map(x => x.id);
-    if (toDelete.length) chk(await sb.from('times').delete().in('id', toDelete));
-    const unchangedTimes = new Set(curApproved.filter(x => keptUnchanged.has(x.id)).map(x => x.time));
-    const allPending = new Map(db.times.filter(x => x.busId === id && x.status !== 'approved').map(x => [x.time, x.id]));
-    const toApprove = [], toInsert = [];
-    for (const time of desiredTimes) {
-      if (unchangedTimes.has(time)) continue;
-      const pid = allPending.get(time);
-      if (pid) toApprove.push(pid);
-      else toInsert.push({ bus_id: id, time, status: 'approved' });
+    if (sameKey) {
+      await resolveTargetTime(busId);
+      if (curBus.name !== next.name || curBus.route !== next.route) {
+        chk(await sb.from('buses').update({ name: next.name, route: next.route }).eq('id', busId));
+      }
+      chk(await sb.from('times').update({ time: next.time, status: 'approved' }).eq('id', tid));
+      return;
     }
-    if (toApprove.length) chk(await sb.from('times').update({ status: 'approved' }).in('id', toApprove));
-    if (toInsert.length) chk(await sb.from('times').insert(toInsert));
+    const existingTarget = db.buses.find(x => x.id !== busId && x.dir === next.dir && x.name.toLowerCase() === next.name.toLowerCase() && x.route.toLowerCase() === next.route.toLowerCase());
+    const otherTimes = db.times.filter(x => x.busId === busId && x.id !== tid);
+    if (!existingTarget && !otherTimes.length) {
+      chk(await sb.from('buses').update({ name: next.name, route: next.route, dir: next.dir }).eq('id', busId));
+      chk(await sb.from('times').update({ time: next.time, status: 'approved' }).eq('id', tid));
+      return;
+    }
+    let targetId = existingTarget ? existingTarget.id : null;
+    if (existingTarget) {
+      await resolveTargetTime(targetId);
+      if (existingTarget.status !== 'approved') chk(await sb.from('buses').update({ status: 'approved' }).eq('id', targetId));
+    } else {
+      const r = await sb.from('buses').insert({ name: next.name, route: next.route, dir: next.dir, status: 'approved' }).select('id').single();
+      chk(r);
+      targetId = r.data.id;
+    }
+    chk(await sb.from('times').update({ bus_id: targetId, time: next.time, status: 'approved' }).eq('id', tid));
+    chk(await sb.from('reports').update({ bus_id: targetId }).eq('time_id', tid));
+    if (!otherTimes.length) chk(await sb.from('buses').delete().eq('id', busId));
+  },
+  async removeSlot(tid, busId) {
+    if (!tid) { chk(await sb.from('buses').delete().eq('id', busId)); return; }
+    const otherTimes = db.times.filter(x => x.busId === busId && x.id !== tid);
+    chk(await sb.from(otherTimes.length ? 'times' : 'buses').delete().eq('id', otherTimes.length ? tid : busId));
   },
   async addBus(b, ts) {
     let existing = db.buses.find(x => x.dir === b.dir && x.name.toLowerCase() === b.name.toLowerCase() && x.route.toLowerCase() === b.route.toLowerCase());
@@ -243,8 +282,19 @@ function downloadBackup() {
 /* ---------- Views ---------- */
 function adminV() {
   if (!admin) return `<form id="fl" class="card"><label>Email<input type="email" name="email" required autocomplete="username"></label><label>Password<input type="password" name="pw" required autocomplete="current-password"></label><button class="pri">Log in</button></form>`;
-  const pb = db.buses.filter(b => b.status === 'pending'), pt = db.times.filter(x => x.status === 'pending' && (db.buses.find(b => b.id === x.busId) || {}).status === 'approved');
+  const pb = db.buses.filter(b => b.status === 'pending')
+    .sort((a, b) => mins((timesOf(a.id)[0] || { time: '23:59' }).time) - mins((timesOf(b.id)[0] || { time: '23:59' }).time));
+  const pt = db.times.filter(x => x.status === 'pending' && (db.buses.find(b => b.id === x.busId) || {}).status === 'approved')
+    .sort((a, b) => mins(a.time) - mins(b.time));
+  const reports = [...db.reports].sort((a, b) => mins(a.old_time) - mins(b.old_time));
   const live = db.buses.filter(b => b.status === 'approved');
+  const liveRows = [];
+  live.forEach(b => {
+    const ts = timesOf(b.id, 'approved');
+    if (!ts.length) liveRows.push({ key: 'b:' + b.id, b, t: null, m: 9999 });
+    else ts.forEach(t => liveRows.push({ key: 't:' + t.id, b, t, m: mins(t.time) }));
+  });
+  liveRows.sort((a, c) => a.m - c.m || a.b.name.localeCompare(c.b.name));
   const busOf = id => db.buses.find(b => b.id === id);
   const bn = id => esc((busOf(id) || {}).name || 'Removed bus');
   const acts = (k, id) => `<div class="acts"><button class="pri" data-act="approve" data-k="${k}" data-id="${id}">Approve</button><button class="bad" data-act="remove" data-k="${k}" data-id="${id}">Reject</button></div>`;
@@ -260,30 +310,28 @@ function adminV() {
     return `<div class="item"><div><b>${bn(r.bus_id)}</b> (${desc})<br><span class="mut">${meta}${r.note ? '<br>Note: ' + esc(r.note) : ''}${who ? '<br>From: ' + esc(who) : ''}</span></div>
       <div class="acts"><button class="pri" data-act="applyreport" data-id="${r.id}">Apply</button><button class="bad" data-act="dismissreport" data-id="${r.id}">Dismiss</button></div></div>`;
   };
-  const renderLive = b => {
-    const ts = timesOf(b.id, 'approved');
-    if (editingId === b.id) {
-      return `<form class="pad editbox" data-editform data-id="${b.id}">
+  const renderLive = row => {
+    const { key, b, t } = row;
+    if (editingId === key) {
+      return `<form class="pad editbox" data-editform data-tid="${t ? esc(t.id) : ''}" data-bid="${esc(b.id)}">
         <label>Bus name<input name="name" value="${esc(b.name)}" required maxlength="40"></label>
         <label>Route or destination<input name="route" value="${esc(b.route)}" required maxlength="60"></label>
         <label>Road<select name="dir">${DIRS.map(d => `<option${b.dir === d ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
-        <div class="lbl" style="margin-bottom:4px">Times</div>
-        <div id="etList">${ts.map(x => `<div class="row" style="align-items:center;margin-bottom:6px"><input type="time" name="et" data-tid="${x.id}" value="${esc(x.time)}" required style="margin-top:0"><button type="button" class="bad" data-rmtime style="margin-top:0" aria-label="Remove time">&times;</button></div>`).join('')}</div>
-        <p style="margin:0 0 12px"><button type="button" data-addet>Add another time</button></p>
+        <label>Time<input type="time" name="time" value="${t ? esc(t.time) : ''}" required></label>
         <div class="acts"><button class="pri">Save</button> <button type="button" data-act="canceledit">Cancel</button></div>
       </form>`;
     }
-    return `<div class="item"><div><b>${esc(b.name)}</b><br><span class="mut">${esc(b.dir)}, ${esc(b.route)}</span>
-      <div class="chips">${ts.map(x => `<button class="chip" data-act="remove" data-k="times" data-id="${x.id}" title="Remove this time">${fmt(mins(x.time))} &times;</button>`).join('')}</div></div>
-      <div class="acts"><button data-act="editbus" data-id="${b.id}">Edit</button><button class="bad" data-act="remove" data-k="buses" data-id="${b.id}">Remove</button></div></div>`;
+    return `<div class="slot"><div class="when">${t ? fmt(mins(t.time)) : 'No time'}</div>
+      <div class="what"><b>${esc(b.name)}</b><span class="mut">${esc(b.dir)}, ${esc(b.route)}</span></div>
+      <div class="acts"><button data-act="editslot" data-key="${esc(key)}">Edit</button><button class="bad" data-act="rmslot" data-tid="${t ? esc(t.id) : ''}" data-bid="${esc(b.id)}">Remove</button></div></div>`;
   };
   return `
     <h2>Suggested buses (${pb.length})</h2>
     ${list(pb, b => { const who = byBus(b.id); return `<div class="item"><div><b>${esc(b.name)}</b><br><span class="mut">${esc(b.dir)}, ${esc(b.route)}<br>${timesOf(b.id).map(x => fmt(mins(x.time))).join(', ')}${who ? '<br>From: ' + esc(who) : ''}</span></div>${acts('buses', b.id)}</div>`; })}
     <h2>Suggested times (${pt.length})</h2>
     ${list(pt, x => { const who = byTime(x.id); return `<div class="item"><div><b>${bn(x.busId)}</b> at ${fmt(mins(x.time))}<br><span class="mut">${who ? 'From: ' + esc(who) : 'waiting for approval'}</span></div>${acts('times', x.id)}</div>`; })}
-    <h2>Time reports (${db.reports.length})</h2>
-    ${list(db.reports, renderReport)}
+    <h2>Time reports (${reports.length})</h2>
+    ${list(reports, renderReport)}
     <h2>Add a bus</h2>
     <form id="fa" class="card">
       ${busNameInputs()}
@@ -293,8 +341,8 @@ function adminV() {
       <button class="pri">Add bus</button></form>
     <h2>Add times to a bus</h2>
     ${live.length ? `<form id="fx" class="card"><label>Bus<select name="bus">${live.map(b => `<option value="${b.id}">${esc(b.name)} (${esc(b.dir)}, ${esc(b.route)})</option>`).join('')}</select></label>${timeInputs()}<button class="pri">Add times</button></form>` : '<p class="mut">Add a bus first.</p>'}
-    <h2>Live buses (${live.length})</h2>
-    ${list(live, renderLive)}
+    <h2>Live buses (${liveRows.length})</h2>
+    ${list(liveRows, renderLive)}
     <h2>Backup</h2>
     <div class="card"><div class="pad">
       <button data-act="export">Download backup</button>
@@ -349,22 +397,15 @@ function bind() {
   on('#fx', f => run(async () => { await api.addTimes(f.get('bus'), times(f)); flash = 'Times added.'; await load(); }).then(render));
   const ef = $('[data-editform]');
   if (ef) {
-    const etList = $('#etList');
-    etList.onclick = e => { if (e.target.matches('[data-rmtime]')) e.target.closest('.row').remove(); };
-    ef.querySelector('[data-addet]').onclick = () => {
-      const d = document.createElement('div');
-      d.className = 'row'; d.style.cssText = 'align-items:center;margin-bottom:6px';
-      d.innerHTML = '<input type="time" name="et" required style="margin-top:0"><button type="button" class="bad" data-rmtime style="margin-top:0" aria-label="Remove time">&times;</button>';
-      etList.appendChild(d); d.firstElementChild.focus();
-    };
     ef.onsubmit = e => {
       e.preventDefault();
       run(async () => {
-        const name = ef.querySelector('[name=name]').value.trim(), route = ef.querySelector('[name=route]').value.trim(), dir = ef.querySelector('[name=dir]').value;
+        const name = ef.querySelector('[name=name]').value.trim(), route = ef.querySelector('[name=route]').value.trim();
+        const dir = ef.querySelector('[name=dir]').value, time = ef.querySelector('[name=time]').value;
         if (!name) throw new Error('Enter a bus name.');
         if (!route) throw new Error('Enter a route or destination.');
-        const entries = [...ef.querySelectorAll('[name=et]')].map(i => ({ tid: i.dataset.tid || '', time: i.value }));
-        await api.updateBus(ef.dataset.id, { name, route, dir }, entries);
+        if (!time) throw new Error('Enter a time.');
+        await api.updateSlot(ef.dataset.tid, ef.dataset.bid, { name, route, dir, time });
         editingId = null; flash = 'Bus updated.'; await load();
       }).then(render);
     };
@@ -377,18 +418,19 @@ function bind() {
     fr.readAsText(file);
   };
   document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => run(async () => {
-    const { act, k, id } = b.dataset;
+    const { act, k, id, key, tid, bid } = b.dataset;
     if (act === 'approve') await api.approve(k, id);
     if (act === 'remove') await api.remove(k, id);
     if (act === 'applyreport') flash = await api.applyReport(id);
     if (act === 'dismissreport') flash = await api.dismissReport(id);
-    if (act === 'editbus') { editingId = id; return; }
+    if (act === 'editslot') { editingId = key; return; }
+    if (act === 'rmslot') { await api.removeSlot(tid, bid); flash = 'Bus removed.'; }
     if (act === 'canceledit') { editingId = null; return; }
     if (act === 'logout') await api.logout();
     if (act === 'export') { downloadBackup(); flash = 'Backup downloaded.'; }
     if (act === 'cancelrestore') restore = null;
     if (act === 'restore' && restore) { await api.restore(restore); restore = null; flash = 'Backup restored.'; }
-    if (admin && !['export', 'editbus', 'canceledit', 'cancelrestore'].includes(act)) await load();
+    if (admin && !['export', 'editslot', 'canceledit', 'cancelrestore'].includes(act)) await load();
   }).then(render));
 }
 
