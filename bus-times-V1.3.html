@@ -94,8 +94,9 @@ details .item a{color:var(--acc);font-weight:700}
 h2{font-size:17px;margin:22px 0 8px}
 .lbl{font-weight:700;display:block}
 .note{display:block;margin-top:4px;font-size:13px;font-weight:400;color:var(--mut)}
-.foot{max-width:640px;margin:4px auto 24px;padding:0 16px;font-size:14px;color:var(--mut);text-align:center}
+.foot{max-width:640px;margin:4px auto 24px;padding:0 16px 68px;font-size:14px;color:var(--mut);text-align:center}
 .foot a{color:var(--acc);font-weight:700}
+.fab{position:fixed;right:max(16px,calc(50% - 304px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;display:inline-flex;align-items:center;gap:6px;padding:11px 16px;border-radius:999px;background:var(--acc);color:var(--accink);font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.28)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -112,6 +113,7 @@ h2{font-size:17px;margin:22px 0 8px}
   </nav>
 </header>
 <main id="app"><noscript><p class="mut">Live KSRTC and private bus timetable for Government Engineering College Wayanad (GECW), Thalappuzha — covering Kannur road and Manathavady road routes. Enable JavaScript to view live times and countdowns.</p></noscript></main>
+<a id="fab" class="fab" href="#/add" hidden aria-label="Add or report a bus time">+ Add / Report</a>
 <footer class="foot">Notice anything else or need help? Contact <a href="mailto:grootwithwifi@gmail.com?subject=GECW%20Bus%20Times">grootwithwifi@gmail.com</a></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -256,6 +258,7 @@ function render() {
     else { tab = 'bus'; }
   }
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === view));
+  const fab = $('#fab'); if (fab) fab.hidden = view !== 'home';
   const f = flash || offlineNote; flash = '';
   $('#app').innerHTML = (f ? `<div class="flash" role="status">${esc(f)}</div>` : '') + ({ home: homeV, add: addV })[view]();
   bind();

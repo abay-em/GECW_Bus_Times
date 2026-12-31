@@ -1,4 +1,4 @@
-const CACHE = 'gecw-bus-v7';
+const CACHE = 'gecw-bus-v8';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.ico', './icon-96.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
