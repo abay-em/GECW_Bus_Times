@@ -94,9 +94,10 @@ details .item a{color:var(--acc);font-weight:700}
 h2{font-size:17px;margin:22px 0 8px}
 .lbl{font-weight:700;display:block}
 .note{display:block;margin-top:4px;font-size:13px;font-weight:400;color:var(--mut)}
-.foot{max-width:640px;margin:4px auto 24px;padding:0 16px 68px;font-size:14px;color:var(--mut);text-align:center}
+.foot{max-width:640px;margin:4px auto 24px;padding:0 16px;font-size:14px;color:var(--mut);text-align:center}
 .foot a{color:var(--acc);font-weight:700}
-.fab{position:fixed;right:max(16px,calc(50% - 304px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;display:inline-flex;align-items:center;gap:6px;padding:11px 16px;border-radius:999px;background:var(--acc);color:var(--accink);font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.fab{position:fixed;right:max(16px,calc(50% - 304px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;display:inline-flex;align-items:center;gap:6px;padding:11px 16px;border-radius:999px;background:var(--acc);color:var(--accink);font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.28);transition:opacity .15s,transform .15s}
+.fab.off{opacity:0;pointer-events:none;transform:translateY(8px)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -209,7 +210,7 @@ function homeV() {
   const dirSeg = `<div class="seg sm" role="group" aria-label="Filter by road">${['All', ...DIRS].map(d => `<button type="button" data-dir="${d}" class="${roadFilter === d ? 'on' : ''}">${d === 'All' ? 'All roads' : d}</button>`).join('')}</div>`;
   const search = `<input id="q" class="filter" type="search" value="${esc(query)}" placeholder="Search bus or destination…" aria-label="Search bus or destination">`;
   const notice = `<p class="notice">Times may vary depending on the traffic conditions (times are &plusmn;3 minutes off).</p>`;
-  const report = `<div class="card"><div class="item"><div><b>Notice any difference in time or want to add new buses?</b><br><span class="mut">Help keep the timetable accurate</span></div><a class="btn" style="margin:0;flex:none" href="#/add/time">Report here</a></div></div>`;
+  const report = `<div id="reportCard" class="card"><div class="item"><div><b>Notice any difference in time or want to add new buses?</b><br><span class="mut">Help keep the timetable accurate</span></div><a class="btn" style="margin:0;flex:none" href="#/add/time">Report here</a></div></div>`;
   return dirSeg + search + notice + `<div id="listWrap">${renderList()}</div>` + report;
 }
 
@@ -265,6 +266,18 @@ function render() {
   lastNext = '';
   if (view !== lastView) { lastView = view; scrollTo(0, 0); }
   if (view === 'home') tick(true);
+  syncFab();
+}
+
+function syncFab() {
+  const fab = $('#fab');
+  if (!fab || fab.hidden) return;
+  const rc = $('#reportCard');
+  const r = rc ? rc.getBoundingClientRect() : null;
+  const hide = !!r && r.top < innerHeight - 8 && r.bottom > 0;
+  fab.classList.toggle('off', hide);
+  fab.setAttribute('aria-hidden', hide ? 'true' : 'false');
+  fab.tabIndex = hide ? -1 : 0;
 }
 
 function bindBusForm(form) {
@@ -308,9 +321,10 @@ function bind() {
     document.querySelectorAll('[data-dir]').forEach(x => x.classList.toggle('on', x.dataset.dir === roadFilter));
     $('#listWrap').innerHTML = renderList();
     tick(false, true);
+    syncFab();
   });
   const qEl = $('#q');
-  if (qEl) qEl.oninput = () => { query = qEl.value; $('#listWrap').innerHTML = renderList(); tick(false, true); };
+  if (qEl) qEl.oninput = () => { query = qEl.value; $('#listWrap').innerHTML = renderList(); tick(false, true); syncFab(); };
   bindBusForm($('#fb'));
   bindReportForm($('#fr'));
   const more = $('[data-more]');
@@ -390,6 +404,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', () => {
   try { if (!localStorage.getItem('theme')) applyTheme(getTheme()); } catch {}
 });
 ['wheel', 'touchmove', 'keydown'].forEach(ev => addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
+['scroll', 'resize'].forEach(ev => addEventListener(ev, syncFab, { passive: true }));
 setInterval(() => tick(false), 15000);
 addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && sb) load().then(render).catch(() => {}); });
