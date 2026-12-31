@@ -71,7 +71,7 @@ The project uses two separate static single-file frontends backed by **Supabase*
 ### Public Timetable (`bus-times-V1.3.html`)
 - **Road Filter & Instant Search:** Filter between `All roads`, `Kannur road`, and `Manathavady road`, and search across bus name, route/destination, and road.
 - **Live "Now" Marker & Countdown:** Dims past departures (`.past`), renders a `Now, H:MM AM/PM` divider, and highlights the next upcoming bus (`.next`) with a live countdown badge (`Now`, `in X min`, `in Xh Ym`), refreshing every 15 seconds.
-- **Traffic Notice:** Displays `"Times may vary depending on the traffic conditions."` above the list.
+- **Traffic Notice:** Displays `"Times may vary depending on the traffic conditions (times are ±3 minutes off)."` above the list.
 - **Light / Dark Theme:** Toggle (`☀ Light` / `☾ Dark`) persists preference in `localStorage` and falls back to system color scheme.
 - **Offline / PWA Support:** Caches the latest timetable in `localStorage` (`gecw_cache_v1`) and via `sw.js` so previously loaded schedules stay readable offline.
 - **Community Contributions (`#/add`):**

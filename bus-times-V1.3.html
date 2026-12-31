@@ -206,7 +206,7 @@ function homeV() {
   if (!live.length) return '<p class="mut">No buses yet. The admin adds the first ones; after that anyone can add more times or suggest buses from the Add tab.</p>';
   const dirSeg = `<div class="seg sm" role="group" aria-label="Filter by road">${['All', ...DIRS].map(d => `<button type="button" data-dir="${d}" class="${roadFilter === d ? 'on' : ''}">${d === 'All' ? 'All roads' : d}</button>`).join('')}</div>`;
   const search = `<input id="q" class="filter" type="search" value="${esc(query)}" placeholder="Search bus or destination…" aria-label="Search bus or destination">`;
-  const notice = `<p class="notice">Times may vary depending on the traffic conditions.</p>`;
+  const notice = `<p class="notice">Times may vary depending on the traffic conditions (times are &plusmn;3 minutes off).</p>`;
   const report = `<div class="card"><div class="item"><div><b>Notice any difference in time or want to add new buses?</b><br><span class="mut">Help keep the timetable accurate</span></div><a class="btn" style="margin:0;flex:none" href="#/add/time">Report here</a></div></div>`;
   return dirSeg + search + notice + `<div id="listWrap">${renderList()}</div>` + report;
 }
